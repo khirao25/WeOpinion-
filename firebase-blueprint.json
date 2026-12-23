@@ -1,0 +1,239 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated per authenticated owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 40 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "emailVerified": { "type": "boolean" },
+        "phoneVerified": { "type": "boolean" },
+        "countryCode": { "type": "string", "maxLength": 2, "pattern": "^[A-Z]{2}$" },
+        "stateProvince": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "postalCode": { "type": "string", "maxLength": 20 },
+        "dateOfBirth": { "type": "string", "maxLength": 20 },
+        "preferredLanguage": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["individual", "company", "brand", "advertiser", "admin"] },
+        "adminRole": { "type": "string", "enum": ["master_super_admin", "technical_admin", "finance_admin", "support_admin", "verification_admin", "content_moderator", "business_admin", "advertiser_admin", "analytics_admin"] },
+        "ageGroup": { "type": "string", "enum": ["18-24", "25-34", "35-44", "45-54", "55-64", "65+", "Prefer not to say"] },
+        "gender": { "type": "string", "enum": ["Woman", "Man", "Non-binary", "Other / self-described", "Prefer not to say"] },
+        "demographicConsent": { "type": "boolean" },
+        "locationConfidence": { "type": "string", "enum": ["self_declared", "verified_email_region", "admin_verified"] },
+        "planTier": { "type": "string", "enum": ["FREE", "PREMIUM", "GLOBAL", "PROFESSIONAL"] },
+        "verificationStatus": { "type": "string", "enum": ["unverified", "pending", "verified", "rejected"] },
+        "affiliatedOrgId": { "type": "string", "maxLength": 128 },
+        "affiliatedOrgName": { "type": "string", "maxLength": 160 },
+        "personnelStatus": { "type": "string", "enum": ["invited", "pending_approval", "active", "suspended", "revoked"] },
+        "publicIdentityConsent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "countryCode", "role", "planTier"]
+    },
+    "Poll": {
+      "title": "Poll",
+      "description": "Global opinion poll with strict Country -> State -> City targeting, optional verified image, and aggregate-only analytics.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "question": { "type": "string", "maxLength": 400 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "category": { "type": "string", "maxLength": 60 },
+        "imageUrl": { "type": "string", "maxLength": 2000 },
+        "imageAlt": { "type": "string", "maxLength": 240 },
+        "creatorCountry": { "type": "string", "maxLength": 2, "pattern": "^[A-Z]{2}$" },
+        "distributionCountries": { "type": "array", "items": { "type": "string" } },
+        "distributionStates": { "type": "array", "items": { "type": "string" } },
+        "distributionCities": { "type": "array", "items": { "type": "string" } },
+        "isWorldwide": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["draft", "pending_payment", "pending_moderation", "published", "closed"] },
+        "totalVotes": { "type": "integer" },
+        "isSponsored": { "type": "boolean" },
+        "anonymousVoting": { "type": "boolean" }
+      },
+      "required": ["id", "creatorId", "title", "question", "category", "creatorCountry", "isWorldwide", "status"]
+    },
+    "Vote": {
+      "title": "Vote",
+      "description": "Single authoritative vote record per authenticated user per poll.",
+      "type": "object",
+      "properties": {
+        "voterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pollId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "optionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "countryCode": { "type": "string", "maxLength": 2, "pattern": "^[A-Z]{2}$" }
+      },
+      "required": ["voterId", "pollId", "optionId", "countryCode"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Public comment attached to a published poll.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "text": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["authorId", "authorName", "text"]
+    },
+    "OrganizationApplication": {
+      "title": "OrganizationApplication",
+      "description": "Institutional and commercial organization verification application (never self-approved).",
+      "type": "object",
+      "properties": {
+        "applicantUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgName": { "type": "string", "maxLength": 160 },
+        "categoryGroup": { "type": "string", "maxLength": 40 },
+        "subType": { "type": "string", "maxLength": 60 },
+        "officialEmail": { "type": "string", "maxLength": 160 },
+        "officialMobile": { "type": "string", "maxLength": 32 },
+        "countryCode": { "type": "string", "maxLength": 2, "pattern": "^[A-Z]{2}$" },
+        "registrationNumber": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["draft", "submitted", "otp_pending", "ai_review", "under_review", "manual_review", "additional_info_required", "approved", "rejected", "suspended"] }
+      },
+      "required": ["applicantUid", "orgName", "officialEmail", "countryCode", "status"]
+    },
+    "VerificationChangeRequest": {
+      "title": "VerificationChangeRequest",
+      "description": "Exceptional change request for locked verified country, email, or mobile number.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "field": { "type": "string", "enum": ["country", "email", "mobile"] },
+        "currentValue": { "type": "string", "maxLength": 160 },
+        "requestedValue": { "type": "string", "maxLength": 160 },
+        "reason": { "type": "string", "maxLength": 600 },
+        "supportingProofRef": { "type": "string", "maxLength": 200 },
+        "newContactOtpVerified": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] }
+      },
+      "required": ["userId", "field", "currentValue", "requestedValue", "reason", "status"]
+    },
+    "OrgPersonnelRecord": {
+      "title": "OrgPersonnelRecord",
+      "description": "Linked employee or representative record anchored to a verified organization.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgName": { "type": "string", "maxLength": 160 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "invitedByUid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "officialEmail": { "type": "string", "maxLength": 160 },
+        "designation": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["org_admin", "research_manager", "communications_officer", "representative", "employee"] },
+        "affiliationStatus": { "type": "string", "enum": ["invited", "pending_approval", "active", "suspended", "revoked"] }
+      },
+      "required": ["orgId", "orgName", "invitedByUid", "fullName", "officialEmail", "affiliationStatus"]
+    },
+    "ModerationAppeal": {
+      "title": "ModerationAppeal",
+      "description": "User appeal against an AI moderation decision routed to human review.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contentType": { "type": "string", "enum": ["poll", "comment", "image", "organization", "ad"] },
+        "contentTitle": { "type": "string", "maxLength": 200 },
+        "aiRiskLevel": { "type": "string", "enum": ["low", "medium", "high", "uncertain"] },
+        "userExplanation": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending", "upheld", "restored"] }
+      },
+      "required": ["userId", "contentType", "contentTitle", "userExplanation", "status"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative, emergency-control, and distribution audit trail.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 80 },
+        "target": { "type": "string", "maxLength": 180 },
+        "details": { "type": "string", "maxLength": 600 }
+      },
+      "required": ["actorId", "action", "target"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Admin-managed plans, limits, country availability, pricing, AI config, and emergency controls.",
+      "type": "object",
+      "properties": {
+        "privacyThresholdMinVotes": { "type": "integer" },
+        "crossSegmentPrivacyMultiplier": { "type": "integer" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles (PII isolated to owner or admin; verified identity fields locked)."
+    },
+    "/polls/{pollId}": {
+      "schema": { "$ref": "#/entities/Poll" },
+      "description": "Public published polls and creator-owned drafts."
+    },
+    "/polls/{pollId}/votes/{voterId}": {
+      "schema": { "$ref": "#/entities/Vote" },
+      "description": "One authoritative vote document per voter per poll."
+    },
+    "/polls/{pollId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Discussion comments under a poll."
+    },
+    "/orgApplications/{appId}": {
+      "schema": { "$ref": "#/entities/OrganizationApplication" },
+      "description": "Organization verification applications reviewed manually by Verification Admin."
+    },
+    "/changeRequests/{reqId}": {
+      "schema": { "$ref": "#/entities/VerificationChangeRequest" },
+      "description": "Exceptional change requests for locked verified country, email, or mobile."
+    },
+    "/orgPersonnel/{persId}": {
+      "schema": { "$ref": "#/entities/OrgPersonnelRecord" },
+      "description": "Linked organization personnel and representative affiliations."
+    },
+    "/moderationAppeals/{appealId}": {
+      "schema": { "$ref": "#/entities/ModerationAppeal" },
+      "description": "User appeals of AI moderation decisions for human review."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Billing transactions restricted to owner or admin."
+    },
+    "/adCampaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Commercial advertiser campaigns."
+    },
+    "/moderationQueue/{itemId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Moderation reports restricted to admins."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only privileged action audit trail."
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Publicly readable plan and country configuration; admin-only writes."
+    },
+    "/categories/{catId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Global poll categories managed by Super Admin."
+    },
+    "/languages/{langId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Multilingual platform language settings managed by Super Admin."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Trusted administrator lookup collection."
+    }
+  }
+}

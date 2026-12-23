@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="wgrad_l" x1="12" y1="16" x2="52" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="60%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="#FFFFFF"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="14.5" stroke="#CBD5E1" stroke-width="1.5"/>
+  <path d="M27.5 13L31.5 17L39.5 9" stroke="#0891B2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M27.5 15L31.5 19L37 13.5" stroke="#D97706" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M13 21L22.2 44.5L32 27L41.8 44.5L51 21" stroke="url(#wgrad_l)" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="32" cy="30" r="8" stroke="#2563EB" stroke-width="2" stroke-opacity="0.5" stroke-dasharray="36 10"/>
+  <path d="M12 50.5C18.5 46.8 25.2 45.2 32 45.2C38.8 45.2 45.5 46.8 52 50.5" stroke="#0891B2" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M18 52.8C22.2 55.2 27 56.5 32 56.5C37 56.5 41.8 55.2 46 52.8" stroke="#1E3A8A" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.65"/>
+</svg>

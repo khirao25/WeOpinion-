@@ -1,0 +1,340 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core hardened helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email == 'gajanankhirao@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Trusted admin lookup documents
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false; // Managed strictly outside client SDK
+    }
+
+    // Platform configuration (plans, country limits, pricing): public read, admin write
+    match /platformConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(configId);
+      allow delete: if false;
+    }
+
+    // Public connection health check doc
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Private user profiles (PII strictly isolated to owner or admin; verified country/email/mobile locked)
+    function isValidUserProfileCreate(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'countryCode', 'role', 'planTier']) &&
+        data.uid == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.countryCode is string && data.countryCode.matches('^[A-Z]{2}$') &&
+        data.role in ['individual', 'company', 'brand', 'advertiser'] &&
+        data.planTier == 'FREE'; // Prevent self-assigned paid tier or admin escalation
+    }
+
+    function isValidUserProfileUpdate(data, userId) {
+      return data.uid == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.countryCode is string && data.countryCode.matches('^[A-Z]{2}$') &&
+        (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 120)) &&
+        (!('username' in data) || (data.username is string && data.username.size() <= 40)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        (!('stateProvince' in data) || (data.stateProvince is string && data.stateProvince.size() <= 80)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+        (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 20)) &&
+        (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage.size() <= 40));
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(userId) && isOwner(userId) && isValidUserProfileCreate(incoming(), userId);
+      allow update: if isVerifiedEmail() && isValidId(userId) && isValidUserProfileUpdate(incoming(), userId) && (
+        isAdmin() || (
+          isOwner(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().role == existing().role &&
+          incoming().planTier == existing().planTier &&
+          incoming().verificationStatus == existing().verificationStatus &&
+          // Lock verified country, email, and mobile from self-service overwrite
+          (existing().verificationStatus != 'verified' || (
+            incoming().countryCode == existing().countryCode &&
+            (!('email' in existing()) || incoming().email == existing().email) &&
+            (!('phone' in existing()) || incoming().phone == existing().phone)
+          )) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'displayName', 'username', 'phone', 'countryCode', 'stateProvince',
+            'city', 'postalCode', 'preferredLanguage', 'photoURL', 'companyName',
+            'ageGroup', 'gender', 'demographicConsent',
+            'publicIdentityConsent', 'marketingConsent', 'followingIds',
+            'connectionIds', 'savedPollIds', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // Polls collection
+    function isValidPollData(data) {
+      return data.creatorId is string && data.creatorId.size() <= 128 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 180 &&
+        data.question is string && data.question.size() >= 5 && data.question.size() <= 400 &&
+        data.category is string && data.category.size() <= 60 &&
+        data.creatorCountry is string && data.creatorCountry.matches('^[A-Z]{2}$') &&
+        data.isWorldwide is bool &&
+        data.status in ['draft', 'pending_payment', 'pending_moderation', 'pending_review', 'scheduled', 'active', 'published', 'closed', 'deactivated', 'rejected', 'suspended'] &&
+        (!('durationDays' in data) || (data.durationDays is int && data.durationDays >= 7 && data.durationDays <= 30)) &&
+        (!('imageAlt' in data) || (data.imageAlt is string && data.imageAlt.size() <= 240)) &&
+        data.options is list && data.options.size() >= 2 && data.options.size() <= 10 &&
+        data.distributionCountries is list && data.distributionCountries.size() <= 50 &&
+        (!('distributionStates' in data) || (data.distributionStates is list && data.distributionStates.size() <= 100)) &&
+        (!('distributionCities' in data) || (data.distributionCities is list && data.distributionCities.size() <= 200)) &&
+        (data.isWorldwide == true || data.distributionCountries.size() >= 1);
+    }
+
+    match /polls/{pollId} {
+      allow get: if isValidId(pollId) && (
+        existing().status == 'published' ||
+        existing().status == 'closed' ||
+        isOwner(existing().creatorId) ||
+        isAdmin()
+      );
+      allow list: if resource.data.status == 'published' ||
+        resource.data.status == 'closed' ||
+        (isSignedIn() && resource.data.creatorId == request.auth.uid) ||
+        isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(pollId) &&
+        isValidPollData(incoming()) &&
+        incoming().creatorId == request.auth.uid &&
+        incoming().totalVotes == 0;
+      allow update: if isVerifiedEmail() && isValidId(pollId) &&
+        isValidPollData(incoming()) && (
+          isAdmin() ||
+          (
+            isOwner(existing().creatorId) &&
+            incoming().creatorId == existing().creatorId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'question', 'description', 'category', 'hashtags',
+              'status', 'closesAt', 'commentsEnabled', 'aiInsightSummary', 'imageAlt'
+            ])
+          ) ||
+          (
+            // Social engagement updates only (likes/shares/views)
+            existing().status == 'published' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likes', 'shares', 'views'])
+          )
+        );
+      allow delete: if isValidId(pollId) && (isOwner(existing().creatorId) || isAdmin());
+
+      // Votes subcollection: strictly one document per voterId, owned by voter
+      match /votes/{voterId} {
+        allow get: if isValidId(pollId) && isValidId(voterId) && (isOwner(voterId) || isAdmin());
+        allow list: if isAdmin();
+        allow create: if isVerifiedEmail() && isValidId(pollId) && isValidId(voterId) &&
+          isOwner(voterId) &&
+          incoming().voterId == request.auth.uid &&
+          incoming().pollId == pollId &&
+          incoming().optionId is string && incoming().optionId.size() <= 64 &&
+          incoming().countryCode is string && incoming().countryCode.matches('^[A-Z]{2}$');
+        allow update: if isVerifiedEmail() && isValidId(pollId) && isValidId(voterId) &&
+          isOwner(voterId) &&
+          incoming().voterId == existing().voterId &&
+          incoming().pollId == existing().pollId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['optionId', 'countryCode', 'updatedAt']);
+        allow delete: if false; // Preserve immutable voting integrity
+      }
+
+      // Comments subcollection
+      match /comments/{commentId} {
+        allow list: if true;
+        allow get: if isValidId(pollId) && isValidId(commentId);
+        allow create: if isVerifiedEmail() && isValidId(pollId) && isValidId(commentId) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().authorName is string && incoming().authorName.size() <= 80 &&
+          incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 1000;
+        allow update: if isVerifiedEmail() && isValidId(pollId) && isValidId(commentId) &&
+          (isAdmin() || (isOwner(existing().authorId) && incoming().diff(existing()).affectedKeys().hasOnly(['text'])));
+        allow delete: if isValidId(pollId) && isValidId(commentId) && (isOwner(existing().authorId) || isAdmin());
+      }
+    }
+
+    // Transactions: owner reads own, admin reads all; client cannot spoof verified status
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(transactionId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'sandbox_verified';
+      allow update, delete: if isAdmin();
+    }
+
+    // Advertiser campaigns
+    match /adCampaigns/{campaignId} {
+      allow get: if isValidId(campaignId) && (existing().status == 'active' || isOwner(existing().advertiserId) || isAdmin());
+      allow list: if resource.data.status == 'active' || (isSignedIn() && resource.data.advertiserId == request.auth.uid) || isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(campaignId) &&
+        incoming().advertiserId == request.auth.uid &&
+        incoming().status == 'pending_review';
+      allow update: if isVerifiedEmail() && isValidId(campaignId) && (isAdmin() || isOwner(existing().advertiserId));
+      allow delete: if isValidId(campaignId) && (isOwner(existing().advertiserId) || isAdmin());
+    }
+
+    // Moderation queue (admins manage; signed-in users may file reports)
+    match /moderationQueue/{itemId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(itemId) &&
+        incoming().status == 'open' &&
+        incoming().title is string && incoming().title.size() <= 200;
+    }
+
+    // Audit logs (append-only for signed-in actions; read-only for admins)
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(logId) &&
+        incoming().actorId == request.auth.uid &&
+        incoming().action is string && incoming().action.size() <= 80;
+      allow update, delete: if false;
+    }
+
+    // Specialized Organization Verification Applications (never self-approved)
+    function isValidOrgApplication(data) {
+      return data.applicantUid is string && data.applicantUid.size() <= 128 &&
+        data.orgName is string && data.orgName.size() >= 2 && data.orgName.size() <= 160 &&
+        data.officialEmail is string && data.officialEmail.size() >= 5 && data.officialEmail.size() <= 160 &&
+        data.countryCode is string && data.countryCode.matches('^[A-Z]{2}$') &&
+        data.status in ['draft', 'submitted', 'otp_pending', 'ai_review', 'under_review', 'manual_review', 'additional_info_required', 'approved', 'rejected', 'suspended'];
+    }
+
+    match /orgApplications/{appId} {
+      allow get: if isValidId(appId) && (isOwner(existing().applicantUid) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.applicantUid == request.auth.uid) || isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(appId) &&
+        isValidOrgApplication(incoming()) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().status in ['draft', 'submitted', 'otp_pending', 'ai_review', 'manual_review'];
+      allow update: if isAdmin() && isValidId(appId) && isValidOrgApplication(incoming());
+      allow delete: if isAdmin() && isValidId(appId);
+    }
+
+    // Exceptional Change Requests for locked verified country, email, or mobile
+    function isValidChangeRequest(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.field in ['countryCode', 'email', 'phone'] &&
+        data.currentValue is string && data.currentValue.size() <= 160 &&
+        data.requestedValue is string && data.requestedValue.size() >= 2 && data.requestedValue.size() <= 160 &&
+        data.reason is string && data.reason.size() >= 10 && data.reason.size() <= 600 &&
+        data.status in ['pending_review', 'approved', 'rejected'];
+    }
+
+    match /changeRequests/{reqId} {
+      allow get: if isValidId(reqId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(reqId) &&
+        isValidChangeRequest(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending_review';
+      allow update: if isAdmin() && isValidId(reqId) && isValidChangeRequest(incoming());
+      allow delete: if false; // Preserve verification change audit trail
+    }
+
+    // Linked Organization Personnel & Representatives (revocation removes badge while preserving personal account)
+    function isValidOrgPersonnel(data) {
+      return data.orgId is string && data.orgId.size() <= 128 &&
+        data.orgName is string && data.orgName.size() >= 2 && data.orgName.size() <= 160 &&
+        data.invitedByUid is string && data.invitedByUid.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.officialEmail is string && data.officialEmail.size() >= 5 && data.officialEmail.size() <= 160 &&
+        data.affiliationStatus in ['invited', 'pending_approval', 'active', 'suspended', 'revoked'];
+    }
+
+    match /orgPersonnel/{persId} {
+      allow get: if isValidId(persId) && (
+        isOwner(existing().invitedByUid) ||
+        ('userId' in existing() && isOwner(existing().userId)) ||
+        isAdmin()
+      );
+      allow list: if (isSignedIn() && (
+        resource.data.invitedByUid == request.auth.uid ||
+        resource.data.userId == request.auth.uid
+      )) || isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(persId) &&
+        isValidOrgPersonnel(incoming()) &&
+        incoming().invitedByUid == request.auth.uid &&
+        incoming().affiliationStatus in ['invited', 'pending_approval'];
+      allow update: if isVerifiedEmail() && isValidId(persId) &&
+        isValidOrgPersonnel(incoming()) && (
+          isAdmin() || (
+            isOwner(existing().invitedByUid) &&
+            incoming().orgId == existing().orgId &&
+            incoming().invitedByUid == existing().invitedByUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'affiliationStatus', 'designation', 'department', 'permissionLevel', 'revokedAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(persId);
+    }
+
+    // AI Moderation Human Review Appeals
+    function isValidModerationAppeal(data) {
+      return data.appellantUid is string && data.appellantUid.size() <= 128 &&
+        data.targetType in ['poll', 'comment', 'company', 'advertiser', 'image'] &&
+        data.targetTitle is string && data.targetTitle.size() >= 1 && data.targetTitle.size() <= 200 &&
+        data.appealMessage is string && data.appealMessage.size() >= 10 && data.appealMessage.size() <= 1000 &&
+        data.status in ['pending_human_review', 'upheld', 'restored'];
+    }
+
+    match /moderationAppeals/{appealId} {
+      allow get: if isValidId(appealId) && (isOwner(existing().appellantUid) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.appellantUid == request.auth.uid) || isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(appealId) &&
+        isValidModerationAppeal(incoming()) &&
+        incoming().appellantUid == request.auth.uid &&
+        incoming().status == 'pending_human_review';
+      allow update: if isAdmin() && isValidId(appealId) && isValidModerationAppeal(incoming());
+      allow delete: if false; // Preserve appeal history
+    }
+
+    // 42 Global Categories (public read, admin write)
+    match /categories/{catId} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidId(catId);
+    }
+
+    // 38 Global Languages (public read, admin write)
+    match /languages/{langId} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidId(langId);
+    }
+  }
+}

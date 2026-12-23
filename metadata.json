@@ -1,0 +1,6 @@
+{
+  "name": "WEOPINION",
+  "description": "Real People. Verified Opinions. Live Insights. Global social opinion, verified polling, consumer research, market intelligence, and AI analytics platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
